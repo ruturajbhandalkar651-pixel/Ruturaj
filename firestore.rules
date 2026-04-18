@@ -1,0 +1,118 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Catch-all deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 3. Global Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isUserVerified() {
+      return isSignedIn(); // For demo purposes, we trust our auth flow, but normally check email_verified
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function getUserData(uid) {
+      return get(/databases/$(database)/documents/users/$(uid));
+    }
+
+    function isTeacher() {
+      return isSignedIn() && 
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+             getUserData(request.auth.uid).data.role == 'teacher';
+    }
+
+    function isStudent() {
+      return isSignedIn() && 
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+             getUserData(request.auth.uid).data.role == 'student';
+    }
+
+    // --- Entity Validations ---
+
+    function isValidUser(data) {
+      let requiredFields = ['id', 'name', 'email', 'role'];
+      return data.keys().hasAll(requiredFields) 
+        && data.keys().size() == 4
+        && data.id == request.auth.uid
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 100
+        && data.email is string && data.email.size() > 0 && data.email.size() <= 100
+        && data.role in ['teacher', 'student'];
+    }
+
+    function isValidAttendance(data) {
+      let requiredFields = ['id', 'studentId', 'studentName', 'date', 'status', 'timestamp'];
+      return data.keys().hasAll(requiredFields)
+        && data.keys().size() == 6
+        && data.id is string && data.id.size() <= 128
+        && data.studentId is string && data.studentId.size() <= 128
+        && data.studentName is string && data.studentName.size() <= 100
+        && data.date is string && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.status in ['present', 'absent']
+        && data.timestamp is int;
+    }
+
+    // --- Collections ---
+    match /users/{userId} {
+      allow get: if true;
+      allow list: if true; // Required for login email check
+      
+      allow create: if isSignedIn() 
+        && userId == request.auth.uid 
+        && isValidUser(incoming());
+        
+      allow update: if isSignedIn()
+        && userId == request.auth.uid
+        && isValidUser(incoming())
+        && incoming().role == existing().role // Role is immutable
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email']);
+    }
+
+    match /attendance/{recordId} {
+      // 8. Secure List Queries
+      allow list: if isSignedIn() && (
+        isTeacher() || 
+        (resource.data.studentId == request.auth.uid)
+      );
+
+      allow get: if isSignedIn() && (
+        isTeacher() || 
+        (resource.data.studentId == request.auth.uid)
+      );
+
+      allow create: if isSignedIn() && (
+        (isTeacher() && isValidAttendance(incoming())) ||
+        (isStudent() && incoming().studentId == request.auth.uid && isValidAttendance(incoming()))
+      );
+
+      allow update: if isTeacher() 
+        && isValidAttendance(incoming())
+        && incoming().studentId == existing().studentId // Cannot move records to other students
+        && incoming().date == existing().date // Date is immutable once set
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'timestamp']);
+
+      allow delete: if isTeacher();
+    }
+
+    match /students/{studentId} {
+      allow read: if isSignedIn();
+      allow write: if isTeacher();
+    }
+  }
+}

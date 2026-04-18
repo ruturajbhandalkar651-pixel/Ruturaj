@@ -1,0 +1,8 @@
+{
+  "name": "Student Attendance System",
+  "description": "A professional real-time attendance tracking platform where teachers can manage records and students can view their attendance status with instant updates.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": []
+}

@@ -1,0 +1,76 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "System user (Teacher or Student)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["teacher", "student"] }
+      },
+      "required": ["id", "name", "email", "role"]
+    },
+    "AttendanceRecord": {
+      "title": "Attendance Record",
+      "description": "Individual attendance record for a student",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "date": { "type": "string", "format": "date" },
+        "status": { "type": "string", "enum": ["present", "absent"] },
+        "timestamp": { "type": "integer" }
+      },
+      "required": ["id", "studentId", "studentName", "date", "status", "timestamp"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Student in the class roster",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Internal UUID" },
+        "studentId": { "type": "string", "description": "Custom ID / Roll Number" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "addedAt": { "type": "integer" }
+      },
+      "required": ["id", "studentId", "name", "email", "addedAt"]
+    }
+    "Notification": {
+      "title": "Notification",
+      "description": "System or user-generated notification",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "type": { "type": "string", "enum": ["system", "attendance", "warning"] },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "timestamp": { "type": "integer" },
+        "read": { "type": "boolean" },
+        "recipientId": { "type": "string" }
+      },
+      "required": ["id", "type", "title", "message", "timestamp", "read"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Registered users"
+    },
+    "/attendance/{recordId}": {
+      "schema": "AttendanceRecord",
+      "description": "Daily attendance records"
+    },
+    "/students/{studentId}": {
+      "schema": "Student",
+      "description": "Student roster managed by teachers"
+    },
+    "/notifications/{notificationId}": {
+      "schema": "Notification",
+      "description": "System notifications and alerts"
+    }
+  }
+}
